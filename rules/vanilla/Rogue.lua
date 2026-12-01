@@ -27,40 +27,8 @@ if not addon.isFlavor('vanilla') then return end
 AdiButtonAuras:RegisterRules(function()
 	Debug('Rules', 'Adding vanilla rogue rules')
 
-	-- ShowTempWeaponEnchant listens for WEAPON_ENCHANT_CHANGED, which does
-	-- not exist on the vanilla client; use UNIT_INVENTORY_CHANGED instead.
-	local function ShowWeaponPoison(spellId, enchantId)
-		return Configure {
-			BuildKey('WeaponEnchant', enchantId, 'good'),
-			L['Show the duration of @NAME'],
-			spellId,
-			'player',
-			'UNIT_INVENTORY_CHANGED',
-			function(_, model)
-				local hasMainHandEnchant, mainHandExpiration, mainHandCharges, mainHandEnchantId,
-					hasOffHandEnchant, offHandExpiration, offHandCharges, offHandEnchantId = GetWeaponEnchantInfo()
-
-				if hasMainHandEnchant and mainHandEnchantId == enchantId then
-					model.expiration = GetTime() + mainHandExpiration / 1000
-					model.count = mainHandCharges or 0
-					model.highlight = 'good'
-
-					return true
-				end
-
-				if hasOffHandEnchant and offHandEnchantId == enchantId then
-					model.expiration = GetTime() + offHandExpiration / 1000
-					model.count = offHandCharges or 0
-					model.highlight = 'good'
-
-					return true
-				end
-			end,
-		}
-	end
-
-	-- The poisons sit on the action bar as items. The debuff, where a poison has one,
-	-- takes over the button while it is on the target.
+	-- The poisons sit on the action bar as items. The debuff, when a poison has one,
+	-- takes over the border and the texts while it is on the target.
 	local poisons = { -- { item, enchant id, target debuff }
 		{ 'item:2892', 7, 2818 }, -- Begin Deadly Poison
 		{ 'item:2893', 8, 2819 },
@@ -124,10 +92,7 @@ AdiButtonAuras:RegisterRules(function()
 	}
 
 	for _, poison in ipairs(poisons) do
-		tinsert(rules, ShowWeaponPoison(poison[1], poison[2]))
-		if poison[3] then
-			tinsert(rules, DebuffAliases { poison[1], poison[3] })
-		end
+		tinsert(rules, ShowWeaponPoison { poison[1], poison[2], poison[3] })
 	end
 
 	return rules

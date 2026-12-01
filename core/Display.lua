@@ -40,6 +40,7 @@ local unpack = _G.unpack
 local max = _G.max
 local ceil = _G.ceil
 local InCombatLockdown = _G.InCombatLockdown
+local ipairs = _G.ipairs
 
 local LSM = addon.GetLib('LibSharedMedia-3.0')
 local LBG = addon.GetLib('LibButtonGlow-1.0')
@@ -239,6 +240,8 @@ function overlayPrototype:ApplySkin()
 	if self.EngineTimer then
 		self:ApplyFont(self.EngineTimer)
 	end
+	self:LayoutWeaponPips()
+	self:ApplyWeaponPips()
 end
 
 ------------------------------------------------------------------------------
@@ -590,6 +593,101 @@ function overlayPrototype:ApplyHighlight()
 	end
 end
 
+------------------------------------------------------------------------------
+-- Weapon pips: one dot per hand holding a weapon, main hand then off hand, in the top left corner.
+-- Their colors differentiate which hand the enchant applies to.
+------------------------------------------------------------------------------
+
+local PIP_TEXTURE = [[Interface\CharacterFrame\TempPortraitAlphaMask]]
+
+local function CreatePip(parent)
+	local shadow = parent:CreateTexture(nil, "OVERLAY", nil, 1)
+	shadow:SetTexture(PIP_TEXTURE)
+	shadow:SetVertexColor(0, 0, 0, 0.8)
+	local dot = parent:CreateTexture(nil, "OVERLAY", nil, 2)
+	dot:SetTexture(PIP_TEXTURE)
+	dot:SetPoint("CENTER", shadow)
+	return { shadow = shadow, dot = dot }
+end
+
+local function ShowPip(pip, state, size)
+	if not state then
+		pip.shadow:Hide()
+		pip.dot:Hide()
+		return
+	end
+	local colors = addon.db.profile.colors
+	local color = state == addon.PIP_MATCH and colors.weaponPipMatch
+		or state == addon.PIP_OTHER and colors.weaponPipOther
+	pip.shadow:SetSize(size + 2, size + 2)
+	pip.dot:SetSize(size, size)
+	pip.dot:SetVertexColor(color[1], color[2], color[3], color[4] or 1)
+	pip.shadow:Show()
+	pip.dot:Show()
+end
+
+function overlayPrototype:SetWeaponPips(mainHand, offHand)
+	if self.mainHandPip == mainHand and self.offHandPip == offHand then return end
+	self.mainHandPip, self.offHandPip = mainHand, offHand
+	self:ApplyWeaponPips()
+end
+
+-- Skins shrink the icon to fit inside their border.
+local function GetIconRegion(button)
+	local name = button:GetName()
+	local icon = button.icon or button.Icon or (name and (_G[name .. "Icon"] or _G[name .. "IconTexture"]))
+	if icon and icon.GetObjectType and icon:GetObjectType() == "Texture" then
+		return icon
+	end
+end
+
+-- Placement only changes with the skin, not with the pip states.
+function overlayPrototype:LayoutWeaponPips()
+	local frame = self.Pips
+	if not frame then return end
+	local anchor = GetIconRegion(self.button) or self
+	frame:ClearAllPoints()
+	frame:SetAllPoints(anchor)
+	local width = anchor:GetWidth()
+	if issecretvalue(width) or not width or width < 10 then
+		width = 36
+	end
+	local scale = addon.db.profile.weaponPipScale
+	-- not rounded: a whole number of UI units is no whole number of pixels anyway, and rounding would
+	-- leave most slider steps without effect
+	local size = max(2, width * 0.155 * scale)
+	-- from the icon edge to the pip's dark outline, clear of the highlight border
+	local inset = max(3, floor(width * 0.11 + 0.5))
+	local offset = inset + 1 + size / 2
+	for hand, pip in ipairs(frame.pips) do
+		pip.shadow:ClearAllPoints()
+		pip.shadow:SetPoint("CENTER", frame, "TOPLEFT", offset + (hand - 1) * (size + 2), -offset)
+	end
+	frame.size, frame.scale = size, scale
+end
+
+function overlayPrototype:ApplyWeaponPips()
+	local mainHand, offHand = self.mainHandPip, self.offHandPip
+	local frame = self.Pips
+	if not mainHand and not offHand then
+		if frame then frame:Hide() end
+		return
+	end
+	if not frame then
+		frame = CreateFrame("Frame", nil, self)
+		-- above the highlight and the engine's aura slots
+		frame:SetFrameLevel(self:GetFrameLevel() + 4)
+		frame.pips = { CreatePip(frame), CreatePip(frame) }
+		self.Pips = frame
+		self:LayoutWeaponPips()
+	elseif frame.scale ~= addon.db.profile.weaponPipScale then
+		self:LayoutWeaponPips()
+	end
+	ShowPip(frame.pips[1], mainHand, frame.size)
+	ShowPip(frame.pips[2], offHand, frame.size)
+	frame:Show()
+end
+
 function overlayPrototype:ApplyHint()
 	if addon.db.profile.hints == "flash" then
 		self:ApplyFlash()
@@ -613,6 +711,7 @@ function overlayPrototype:UpdateDisplay(event)
 	self:ApplyHighlight()
 	self:ApplyFlash()
 	self:ApplyHint()
+	self:ApplyWeaponPips()
 	return true
 end
 
@@ -620,6 +719,10 @@ function overlayPrototype:PLAYER_REGEN_ENABLED(event)
 	self.inCombat = (event == "PLAYER_REGEN_DISABLED")
 	self:ApplyHint()
 	self:ApplyFlash()
+	-- rules that look different in combat ask for these events
+	if self.events[event] then
+		self:ScheduleUpdate(event)
+	end
 end
 overlayPrototype.PLAYER_REGEN_DISABLED = overlayPrototype.PLAYER_REGEN_ENABLED
 

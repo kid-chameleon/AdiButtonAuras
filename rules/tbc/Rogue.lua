@@ -27,8 +27,8 @@ if not addon.isFlavor('tbc') then return end
 AdiButtonAuras:RegisterRules(function()
 	Debug('Rules', 'Adding tbc rogue rules')
 
-	-- The poisons sit on the action bar as items. The debuff, where a poison has one,
-	-- takes over the button while it is on the target.
+	-- The poisons sit on the action bar as items. The debuff, when a poison has one,
+	-- takes over the border and the texts while it is on the target..
 	local poisons = { -- { item, enchant id, target debuff }
 		{ 'item:2892', 7, 2818 }, -- Begin Deadly Poison
 		{ 'item:2893', 8, 2819 },
@@ -101,10 +101,7 @@ AdiButtonAuras:RegisterRules(function()
 	}
 
 	for _, poison in ipairs(poisons) do
-		tinsert(rules, ShowTempWeaponEnchant { poison[1], poison[2] })
-		if poison[3] then
-			tinsert(rules, DebuffAliases { poison[1], poison[3] })
-		end
+		tinsert(rules, ShowWeaponPoison { poison[1], poison[2], poison[3] })
 	end
 
 	return rules

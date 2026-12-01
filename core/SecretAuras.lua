@@ -246,6 +246,7 @@ end
 
 local function MakeSlotInitializer(overlay, entry)
 	local kind, split, compact, standIn, swapped = entry.kind, entry.split, entry.compact, entry.standIn, entry.swapped
+	local showCount = not overlay:HasOwnCount()
 	local prefs = addon.db.profile
 	local width, height = overlay:GetSize()
 	local fontFile, fontSize = LSM:Fetch(LSM.MediaType.FONT, prefs.fontName), prefs.fontSize
@@ -341,9 +342,10 @@ local function MakeSlotInitializer(overlay, entry)
 			shade:SetBlendMode(kind == "darken" and "MOD" or "ADD")
 		end
 
-		local count = CreateText(frame)
 		if kind == "stacks" then
+			if not showCount then return end
 			-- a count on its own sits in the middle, like the regular display
+			local count = CreateText(frame)
 			count:SetPoint(textPosition .. "LEFT", xOffset, yOffset)
 			count:SetPoint(textPosition .. "RIGHT", -xOffset, yOffset)
 			count:SetJustifyH("CENTER")
@@ -351,9 +353,13 @@ local function MakeSlotInitializer(overlay, entry)
 			return
 		end
 
-		count:SetPoint(textPosition .. "LEFT", xOffset, yOffset)
-		count:SetPoint(textPosition .. "RIGHT", -xOffset, yOffset)
-		count:SetJustifyH("RIGHT")
+		if showCount then
+			local count = CreateText(frame)
+			count:SetPoint(textPosition .. "LEFT", xOffset, yOffset)
+			count:SetPoint(textPosition .. "RIGHT", -xOffset, yOffset)
+			count:SetJustifyH("RIGHT")
+			frame:SetApplicationCount(count)
+		end
 
 		local timer = CreateText(frame)
 		timer:SetPoint(textPosition .. "LEFT", xOffset, yOffset)
@@ -370,7 +376,6 @@ local function MakeSlotInitializer(overlay, entry)
 			timer:SetJustifyH(compact and "LEFT" or "CENTER")
 		end
 
-		frame:SetApplicationCount(count)
 		frame:SetDurationText(timer, durationOptions)
 	end
 end
@@ -459,7 +464,7 @@ function overlayPrototype:ConfigureSecretAuras()
 				elseif promote and FLASHABLE_HIGHLIGHTS[kind] then
 					kind = 'flash'
 				end
-				local compact = HasStackingAura(info)
+				local compact = HasStackingAura(info) and not self:HasOwnCount()
 				-- in combat the handler it stands in for shows nothing
 				local slotSplit = split and not info.combatOnly
 				local standIn = info.combatOnly and hasRegularTimer or false

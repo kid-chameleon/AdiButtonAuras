@@ -83,6 +83,23 @@ function private.GetGlobalOptions(addon)
 					hide  = L['Disabled'],
 				},
 			},
+			weaponPips = {
+				name = L['Weapon Pips'],
+				desc = L["Enabling this option will display which hand is enchanted with a button's weapon enchant with small pips in the upper left corner. They are hidden in combat."],
+				type = 'toggle',
+				order = 22,
+			},
+			weaponPipScale = {
+				name = L['Weapon Pip Scale'],
+				desc = L["The size of the weapon pips, if they're enabled."],
+				type = 'range',
+				order = 23,
+				min = 0.5,
+				max = 1.5,
+				step = 0.05,
+				isPercent = true,
+				disabled = function() return not addon.db.profile.weaponPips end,
+			},
 			debuggingTooltip = {
 				name = L['Debugging Tooltip'],
 				desc = L['Display spell and item identifiers in tooltips to help debugging AdiButtonAuras.'],

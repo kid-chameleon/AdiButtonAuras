@@ -594,8 +594,8 @@ function overlayPrototype:ApplyHighlight()
 end
 
 ------------------------------------------------------------------------------
--- Weapon pips: one dot per hand holding a weapon, main hand then off hand, in the top left corner.
--- Their colors differentiate which hand the enchant applies to.
+-- Weapon pips: one dot per weapon, main hand then off hand, in the top left corner.
+-- Their colors tell which hand carries the button's enchant.
 ------------------------------------------------------------------------------
 
 local PIP_TEXTURE = [[Interface\CharacterFrame\TempPortraitAlphaMask]]
@@ -626,7 +626,12 @@ local function ShowPip(pip, state, size)
 	pip.dot:Show()
 end
 
+-- The pips only tell the two weapons apart, so they show when both hands hold one and at least one of them
+-- carries the button's enchant.
 function overlayPrototype:SetWeaponPips(mainHand, offHand)
+	if not (mainHand and offHand) or (mainHand ~= addon.PIP_MATCH and offHand ~= addon.PIP_MATCH) then
+		mainHand, offHand = nil, nil
+	end
 	if self.mainHandPip == mainHand and self.offHandPip == offHand then return end
 	self.mainHandPip, self.offHandPip = mainHand, offHand
 	self:ApplyWeaponPips()

@@ -237,8 +237,8 @@ function private.GetThemeOptions(addon, addonName)
 						disabled = function() return not addon.db.profile.weaponPips end,
 					},
 					weaponPipOther = {
-						name = L['Weapon pip: other enchant'],
-						desc = L["Color of the weapon pip when the associated button's enchant is found on a different weapon."],
+						name = L['Weapon pip: not this enchant'],
+						desc = L["Color of the weapon pip when the associated button's enchant isn't on that weapon."],
 						type = 'color',
 						hasAlpha = true,
 						order = 64,

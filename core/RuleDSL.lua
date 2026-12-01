@@ -414,7 +414,7 @@ local GetItemInfoInstant = _G.C_Item and _G.C_Item.GetItemInfoInstant or _G.GetI
 local WEAPON_CLASS = _G.Enum.ItemClass and _G.Enum.ItemClass.Weapon or 2
 local HAND_INVENTORY_SLOTS = { _G.INVSLOT_MAINHAND or 16, _G.INVSLOT_OFFHAND or 17 }
 
--- Shields and off-hands don't currently have enchants, so hide the pips.
+-- Shields and held-in-off-hand items can't carry these enchants, so they get no pip.
 local function HoldsWeapon(hand)
 	local itemId = GetInventoryItemID("player", HAND_INVENTORY_SLOTS[hand])
 	if not itemId then return false end
@@ -424,7 +424,7 @@ end
 
 -- Find a temporary weapon enchant by id. When both hands have the same enchant, the one that runs out first wins.
 -- Returns the remaining time in milliseconds and the charges, or nothing.
--- With a model, also records on model.mainHandPip and model.offHandPip what each hand carries,
+-- With a model, also records on model.mainHandPip and model.offHandPip whether each weapon carries it,
 -- unless the pips are turned off.
 local function FindWeaponEnchant(enchantId, model)
 	local n = ReadWeaponEnchants()
@@ -436,17 +436,20 @@ local function FindWeaponEnchant(enchantId, model)
 	end
 	if model and addon.db.profile.weaponPips then
 		for hand = 1, 2 do
-			local state
-			for i = 1, n do
-				if enchantHands[i] == hand then
-					state = enchantIds[i] == enchantId and PIP_MATCH or (state == PIP_MATCH and PIP_MATCH or PIP_OTHER)
+			if HoldsWeapon(hand) then
+				-- another enchant or none at all: either way, not this one
+				local state = PIP_OTHER
+				for i = 1, n do
+					if enchantHands[i] == hand and enchantIds[i] == enchantId then
+						state = PIP_MATCH
+					end
 				end
-			end
-			-- several enchants can share a button: keep the most telling state
-			if hand == 1 then
-				if state and state > (model.mainHandPip or 0) then model.mainHandPip = state end
-			elseif state and state > (model.offHandPip or 0) then
-				model.offHandPip = state
+				-- several enchants can share a button: keep the most telling state
+				if hand == 1 then
+					if state > (model.mainHandPip or 0) then model.mainHandPip = state end
+				elseif state > (model.offHandPip or 0) then
+					model.offHandPip = state
+				end
 			end
 		end
 	end

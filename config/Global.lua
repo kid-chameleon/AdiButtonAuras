@@ -85,7 +85,7 @@ function private.GetGlobalOptions(addon)
 			},
 			weaponPips = {
 				name = L['Weapon Pips'],
-				desc = L["Enabling this option will display which hand is enchanted with a button's weapon enchant with small pips in the upper left corner. They are hidden in combat."],
+				desc = L["Enabling this option will display which hand is enchanted with a button's weapon enchant with small pips in the upper left corner. They are hidden in combat and when you hold only one weapon."],
 				type = 'toggle',
 				order = 22,
 			},

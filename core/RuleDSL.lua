@@ -75,6 +75,8 @@ local DescribeLPSSource = addon.DescribeLPSSource
 
 local GetPlayerBuff = addon.AuraTools.GetPlayerBuff
 local GetPlayerDebuff = addon.AuraTools.GetPlayerDebuff
+local AurasAreSecret = addon.AuraTools.AurasAreSecret
+local InCombatLockdown = _G.InCombatLockdown
 
 local L = addon.L
 
@@ -359,53 +361,128 @@ local function BuildTemporaryPetHandler(guid, highlight)
 	end
 end
 
--- Find a temporary weapon enchant by id.
--- Returns the remaining time in milliseconds and the charges, or nothing.
-local FindWeaponEnchant
+-- Temporary weapon enchants, one entry per enchant: the hand (1 main hand, 2 off hand, 3 ranged),
+-- the enchant id, the remaining time in milliseconds and the charges.
+local enchantHands, enchantIds, enchantTimes, enchantCharges = {}, {}, {}, {}
+
+local ReadWeaponEnchants
 if _G.C_Item and _G.C_Item.GetWeaponEnchantInfo then
+	-- one list per slot, as weapons can have multiple enchants applied
 	local GetSlotEnchants = _G.C_Item.GetWeaponEnchantInfo
 	local WeaponSlot = _G.Enum.WeaponSlot
-	function FindWeaponEnchant(enchantId)
-		for _, slot in pairs(WeaponSlot) do
+	local SLOTS = { WeaponSlot.MainHand, WeaponSlot.OffHand, WeaponSlot.Ranged }
+	function ReadWeaponEnchants()
+		local n = 0
+		for hand, slot in ipairs(SLOTS) do
 			local enchants = GetSlotEnchants(slot)
 			if enchants then
 				for _, enchant in pairs(enchants) do
-					if enchant.hasEnchant and enchant.enchantID == enchantId then
-						return enchant.timeLeft, enchant.charges
+					if enchant.hasEnchant then
+						n = n + 1
+						enchantHands[n], enchantIds[n] = hand, enchant.enchantID
+						enchantTimes[n], enchantCharges[n] = enchant.timeLeft, enchant.charges
 					end
 				end
 			end
 		end
+		return n
 	end
 else
-	function FindWeaponEnchant(enchantId)
+	local GetWeaponEnchantInfo = _G.GetWeaponEnchantInfo
+	local function Add(n, hand, has, timeLeft, charges, id)
+		if not has then return n end
+		n = n + 1
+		enchantHands[n], enchantIds[n], enchantTimes[n], enchantCharges[n] = hand, id, timeLeft, charges
+		return n
+	end
+	function ReadWeaponEnchants()
 		local hasMainHandEnchant, mainHandExpiration, mainHandCharges, mainHandEnchantId,
 			hasOffHandEnchant, offHandExpiration, offHandCharges, offHandEnchantId,
-			hasRangedEnchant, rangedExpiration, rangedCharges, rangedEnchantId = _G.GetWeaponEnchantInfo()
-		if hasMainHandEnchant and enchantId == mainHandEnchantId then
-			return mainHandExpiration, mainHandCharges
-		end
-		if hasOffHandEnchant and enchantId == offHandEnchantId then
-			return offHandExpiration, offHandCharges
-		end
-		if hasRangedEnchant and enchantId == rangedEnchantId then
-			return rangedExpiration, rangedCharges
+			hasRangedEnchant, rangedExpiration, rangedCharges, rangedEnchantId = GetWeaponEnchantInfo()
+		local n = Add(0, 1, hasMainHandEnchant, mainHandExpiration, mainHandCharges, mainHandEnchantId)
+		n = Add(n, 2, hasOffHandEnchant, offHandExpiration, offHandCharges, offHandEnchantId)
+		return Add(n, 3, hasRangedEnchant, rangedExpiration, rangedCharges, rangedEnchantId)
+	end
+end
+
+-- Weapon pip states, from least to most telling; no state means no weapon in that hand.
+local PIP_OTHER, PIP_MATCH = 1, 2
+addon.PIP_OTHER, addon.PIP_MATCH = PIP_OTHER, PIP_MATCH
+
+local GetInventoryItemID = _G.GetInventoryItemID
+local GetItemInfoInstant = _G.C_Item and _G.C_Item.GetItemInfoInstant or _G.GetItemInfoInstant
+local WEAPON_CLASS = _G.Enum.ItemClass and _G.Enum.ItemClass.Weapon or 2
+local HAND_INVENTORY_SLOTS = { _G.INVSLOT_MAINHAND or 16, _G.INVSLOT_OFFHAND or 17 }
+
+-- Shields and held-in-off-hand items can't carry these enchants, so they get no pip.
+local function HoldsWeapon(hand)
+	local itemId = GetInventoryItemID("player", HAND_INVENTORY_SLOTS[hand])
+	if not itemId then return false end
+	local _, _, _, _, _, classId = GetItemInfoInstant(itemId)
+	return classId == WEAPON_CLASS
+end
+
+-- Find a temporary weapon enchant by id. When both hands have the same enchant, the one that runs out first wins.
+-- Returns the remaining time in milliseconds and the charges, or nothing.
+-- With a model, also records on model.mainHandPip and model.offHandPip whether each weapon carries it,
+-- unless the pips are turned off.
+local function FindWeaponEnchant(enchantId, model)
+	local n = ReadWeaponEnchants()
+	local timeLeft, charges
+	for i = 1, n do
+		if enchantIds[i] == enchantId and (not timeLeft or enchantTimes[i] < timeLeft) then
+			timeLeft, charges = enchantTimes[i], enchantCharges[i]
 		end
 	end
+	if model and addon.db.profile.weaponPips then
+		for hand = 1, 2 do
+			if HoldsWeapon(hand) then
+				-- another enchant or none at all: either way, not this one
+				local state = PIP_OTHER
+				for i = 1, n do
+					if enchantHands[i] == hand and enchantIds[i] == enchantId then
+						state = PIP_MATCH
+					end
+				end
+				-- several enchants can share a button: keep the most telling state
+				if hand == 1 then
+					if state > (model.mainHandPip or 0) then model.mainHandPip = state end
+				elseif state > (model.offHandPip or 0) then
+					model.offHandPip = state
+				end
+			end
+		end
+	end
+	return timeLeft, charges
 end
 
 addon.FindWeaponEnchant = FindWeaponEnchant -- also used by Items.lua for stones, oils and poisons
 
-local function BuildTemporaryWeaponEnchantHandler(enchantId, highlight)
-	return function (_, model)
-		local timeLeft, charges = FindWeaponEnchant(enchantId)
-		if timeLeft then
+-- debuffs: the debuffs a weapon enchant puts on the target. While one of them is on the target, it owns the
+-- border and the texts, so the coating stays on the pips.
+-- In combat the enchant text and weapon pips are hidden in favor of the debuff border.
+local function BuildTemporaryWeaponEnchantHandler(enchantId, highlight, debuffs)
+	local GetDebuff = debuffs and addon.GetAuraGetter("HARMFUL PLAYER")
+	return function (units, model)
+		local quiet = InCombatLockdown()
+		local timeLeft, charges = FindWeaponEnchant(enchantId, not quiet and model or nil)
+		if not timeLeft then return end
+		if debuffs then
+			if AurasAreSecret() then return end
+			local enemy = units.enemy
+			if enemy and enemy ~= '' then
+				for _, debuff in ipairs(debuffs) do
+					if GetDebuff(enemy, debuff) then return end
+				end
+			end
+		end
+		model.highlight = highlight
+		if not quiet then
 			model.expiration = GetTime() + timeLeft / 1000
 			model.count = charges or 0
-			model.highlight = highlight
-
-			return true
 		end
+
+		return true
 	end
 end
 
@@ -804,13 +881,44 @@ local function ShowTempPet(spells, guid, highlight, providers, description)
 	return Configure(key, description, spells, 'player', 'UNIT_PET', handler, providers, 4)
 end
 
+local WEAPON_ENCHANT_EVENTS = {
+	'WEAPON_ENCHANT_CHANGED', 'WEAPON_SLOT_CHANGED', 'PLAYER_EQUIPMENT_CHANGED',
+	'PLAYER_REGEN_DISABLED', 'PLAYER_REGEN_ENABLED',
+}
+addon.WEAPON_ENCHANT_EVENTS = WEAPON_ENCHANT_EVENTS
+
 local function ShowTempWeaponEnchant(spells, enchant, highlight, providers, description)
 	highlight = highlight or 'good'
 	description = description or L['Show the duration of @NAME']
 	local key = BuildKey('WeaponEnchant', enchant, highlight)
 	local handler = BuildTemporaryWeaponEnchantHandler(enchant, highlight)
 
-	return Configure(key, description, spells, 'player', { 'WEAPON_ENCHANT_CHANGED', 'WEAPON_SLOT_CHANGED' }, handler, providers, 4)
+	return Configure(key, description, spells, 'player', WEAPON_ENCHANT_EVENTS, handler, providers, 4)
+end
+
+-- A weapon poison: the coating, and the debuffs it leaves on the target.
+local function ShowWeaponPoison(spells, enchant, debuffs, providers)
+	local key, desc = BuildKey('WeaponEnchant', enchant, 'good'), L['Show the duration of @NAME']
+	local plain = BuildTemporaryWeaponEnchantHandler(enchant, 'good')
+	if not debuffs then
+		return Configure(key, desc, spells, 'player', WEAPON_ENCHANT_EVENTS, plain, providers, 4)
+	end
+	debuffs = AsList(debuffs, "number", 4)
+	local debuffRule = AuraAliases("HARMFUL PLAYER", "bad", "enemy", spells, debuffs, providers)
+	-- same key as AuraAliases builds: with that rule turned off, the coating has the button to itself
+	local debuffKey = BuildKey("AuraAliases", "HARMFUL PLAYER", "bad", "enemy", spells, debuffs)
+	local yielding = BuildTemporaryWeaponEnchantHandler(enchant, 'good', debuffs)
+	local handler = function(units, model)
+		if addon.db.profile.rules[debuffKey] then
+			return yielding(units, model)
+		end
+		return plain(units, model)
+	end
+	-- its timer never shares the button with the debuff's, which the engine can then draw in the usual place
+	timerlessHandlers[handler] = true
+
+	local coatingRule = Configure(key, desc, spells, 'player', WEAPON_ENCHANT_EVENTS, handler, providers, 4)
+	return { coatingRule, debuffRule }
 end
 
 -- slot: the totem slot, as a number or one of "fire", "earth", "water" and "air"
@@ -969,6 +1077,7 @@ local baseEnv = {
 	ShowStacks = WrapTableArgFunc(ShowStacks),
 	ShowTempPet = WrapTableArgFunc(ShowTempPet),
 	ShowTempWeaponEnchant = WrapTableArgFunc(ShowTempWeaponEnchant),
+	ShowWeaponPoison = WrapTableArgFunc(ShowWeaponPoison),
 	ShowTotem = WrapTableArgFunc(ShowTotem),
 
 	-- High-level functions

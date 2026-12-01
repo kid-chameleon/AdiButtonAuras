@@ -117,6 +117,8 @@ addon.DEFAULT_SETTINGS = {
 			countdownMedium = { 1.0, 1.0, 0.0 },
 			countdownHigh   = { 1.0, 1.0, 1.0 },
 			countAtMax      = { 1.0, 0.0, 0.0 },
+			weaponPipMatch  = { 0.0, 1.0, 0.0, 1.0 },
+			weaponPipOther  = { 0.65, 0.65, 0.65, 1.0 },
 		},
 		maxCountdown = 600,
 		minMinutes = 600,
@@ -125,6 +127,8 @@ addon.DEFAULT_SETTINGS = {
 		noFlashOnCooldown = false,
 		noFlashOutOfCombat = false,
 		hints = "show",
+		weaponPips = true,
+		weaponPipScale = 1,
 		fontSize = 13,
 		textPosition = "BOTTOM",
 		textXOffset = 2,
@@ -300,8 +304,8 @@ end
 local GetContainerItemID = _G.C_Container.GetContainerItemID
 local GetSpellInfo = _G.C_Spell.GetSpellInfo
 
-local function RegisterCustomButton(button, resolver)
-	addon:RegisterCustomButton(button, resolver)
+local function RegisterCustomButton(button, resolver, hasOwnCount)
+	addon:RegisterCustomButton(button, resolver, hasOwnCount)
 	return UpdateHandler('CustomButton_Update', button)
 end
 
@@ -326,7 +330,7 @@ local function RegisterBlizzardBags()
 		-- the mixin is copied into each frame at creation, hook the frames
 		local function OnUpdateItems(frame)
 			for _, button in frame:EnumerateValidItems() do
-				RegisterCustomButton(button, BlizzardBagItemId)
+				RegisterCustomButton(button, BlizzardBagItemId, true)
 			end
 		end
 		local frames = { _G.ContainerFrameCombinedBags }
@@ -346,7 +350,7 @@ local function RegisterBlizzardBags()
 				local button = _G[name..'Item'..i]
 				if button then
 					blizzardBagOf[button] = bag
-					RegisterCustomButton(button, BlizzardBagItemId)
+					RegisterCustomButton(button, BlizzardBagItemId, true)
 				end
 			end
 		end)
@@ -370,7 +374,7 @@ local function RegisterArkInventory()
 		return
 	end
 	local function OnItemFrame(frame)
-		return RegisterCustomButton(frame, ArkInventoryItemId)
+		return RegisterCustomButton(frame, ArkInventoryItemId, true)
 	end
 	-- documented extension points, see ArkInventoryAPI.lua
 	hooksecurefunc(API, 'ItemFrameLoaded', OnItemFrame)

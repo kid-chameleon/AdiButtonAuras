@@ -526,6 +526,10 @@ local modelProxy = setmetatable({}, {
 			if issecretvalue(value) then
 				value = 0
 			end
+		elseif key == "mainHandPip" or key == "offHandPip" then
+			if value ~= nil and value ~= addon.PIP_OTHER and value ~= addon.PIP_MATCH then
+				return error(format("Invalid %s, should be one of PIP_OTHER, PIP_MATCH, or nil, not %s", key, tostring(value)), 2)
+			end
 		elseif key == "flashSuppressed" then
 			-- hides the flash when true
 			if not issecretvalue(value) and value ~= nil and type(value) ~= "boolean" then
@@ -570,7 +574,7 @@ local modelProxy = setmetatable({}, {
 		else
 			return error(
 				format(
-					'Unknown model property: %s, must be one of: count, maxCount, expiration, duration, highlight, flash, flashSuppressed or hint',
+					'Unknown model property: %s, must be one of: count, maxCount, expiration, duration, highlight, flash, flashSuppressed, hint, mainHandPip, or offHandPip',
 					tostring(key)
 				),
 				2
@@ -603,6 +607,7 @@ function overlayPrototype:UpdateState(event)
 	model.count, model.maxCount, model.expiration = 0, 0, 0
 	model.duration, model.flashSuppressed = nil, nil
 	model.highlight, model.hint, model.flash, model.dispel = nil, false, false, nil
+	model.mainHandPip, model.offHandPip = nil, nil
 
 	local handlers, engineHandlers = self.handlers, self.engineHandlers
 	if handlers or engineHandlers then
@@ -663,6 +668,7 @@ function overlayPrototype:UpdateState(event)
 	self:SetFlashSuppressed(model.flashSuppressed)
 	self:SetFlash(model.flash)
 	self:SetHint(model.hint)
+	self:SetWeaponPips(model.mainHandPip, model.offHandPip)
 
 	return true
 end
@@ -787,6 +793,24 @@ local customButtonMeta = { __index = customButtonPrototype }
 
 -- [button] = function(button) -> "item"|"spell", id; or nothing for an empty button
 local customButtonResolvers = setmetatable({}, { __mode = 'k' })
+-- [button] = true when the button shows a count of its own (bag slots: the stack size)
+local customButtonOwnCount = setmetatable({}, { __mode = 'k' })
+
+-- A button with a count of its own gets none of ours: they would share a corner.
+function overlayPrototype:HasOwnCount()
+	return false
+end
+
+function customButtonPrototype:HasOwnCount()
+	return customButtonOwnCount[self.button] or false
+end
+
+function customButtonPrototype:SetCount(count, maxCount)
+	if self:HasOwnCount() then
+		count, maxCount = nil, nil
+	end
+	return overlayPrototype.SetCount(self, count, maxCount)
+end
 
 function customButtonPrototype:GetAction()
 	return customButtonResolvers[self.button](self.button)
@@ -849,8 +873,10 @@ end
 
 -- Buttons that hold an item or spell rather than an action slot.
 -- resolver(button) returns "item" or "spell" and the id, or nothing when the button is empty.
-function addon:RegisterCustomButton(button, resolver)
+-- hasOwnCount: the button shows a count of its own, like the stack size of a bag slot.
+function addon:RegisterCustomButton(button, resolver, hasOwnCount)
 	customButtonResolvers[button] = resolver
+	customButtonOwnCount[button] = hasOwnCount or nil
 	return overlays[button]
 end
 

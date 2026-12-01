@@ -132,6 +132,12 @@ describe('Items', function ()
             if enchantId == 19 then return 1800000, 0 end
         end
         addon.db = { profile = { rules = setmetatable({}, { __index = function () return true end }) } }
+        addon.WEAPON_ENCHANT_EVENTS = {
+            'PLAYER_REGEN_DISABLED', 'PLAYER_REGEN_ENABLED',
+            'WEAPON_ENCHANT_CHANGED', 'WEAPON_SLOT_CHANGED', 'PLAYER_EQUIPMENT_CHANGED',
+        }
+        local inCombat = false
+        G.InCombatLockdown = function () return inCombat end
 
         load()
 
@@ -139,13 +145,23 @@ describe('Items', function ()
         local key = 'item:3239:WeaponEnchant:19'
 
         assert.same({ player = true }, rule.units)
-        assert.same({ WEAPON_ENCHANT_CHANGED = true, WEAPON_SLOT_CHANGED = true }, rule.events)
+        assert.same({
+            PLAYER_REGEN_DISABLED = true, PLAYER_REGEN_ENABLED = true,
+            WEAPON_ENCHANT_CHANGED = true, WEAPON_SLOT_CHANGED = true, PLAYER_EQUIPMENT_CHANGED = true,
+        }, rule.events)
         assert.same({ key }, rule.keys)
         assert.equals('Show the duration of Rough Weightstone [LIB-1-8]', addon.descriptions[key])
 
         local model = {}
         assert.is_true(rule.handlers[1]({}, model))
         assert.same({ highlight = 'good', count = 0, expiration = 1900 }, model)
+
+        -- in combat: border only
+        inCombat = true
+        model = {}
+        assert.is_true(rule.handlers[1]({}, model))
+        assert.same({ highlight = 'good' }, model)
+        inCombat = false
 
         addon.FindWeaponEnchant = function () end
         addon.rules = {}

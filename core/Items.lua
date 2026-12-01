@@ -24,6 +24,7 @@ local addonName, addon = ...
 local _G = _G
 local format = _G.format
 local GetTime = _G.GetTime
+local InCombatLockdown = _G.InCombatLockdown
 local gsub = _G.gsub
 local ipairs = _G.ipairs
 local C_Item = _G.C_Item or {}
@@ -74,9 +75,14 @@ end
 local function BuildWeaponEnchantHandler(key, enchantId)
 	return function(_, model)
 		if not addon.db.profile.rules[key] then return end
-		local timeLeft, charges = FindWeaponEnchant(enchantId)
+		-- in combat the border is enough, see BuildTemporaryWeaponEnchantHandler in RuleDSL.lua
+		local quiet = InCombatLockdown()
+		local timeLeft, charges = FindWeaponEnchant(enchantId, not quiet and model or nil)
 		if timeLeft then
-			model.highlight, model.count, model.expiration = "good", charges or 0, GetTime() + timeLeft / 1000
+			model.highlight = "good"
+			if not quiet then
+				model.count, model.expiration = charges or 0, GetTime() + timeLeft / 1000
+			end
 			return true
 		end
 	end
@@ -108,7 +114,10 @@ local function BuildItemRule(itemId, buffName, enchants, ...)
 
 	if enchants then
 		rule.units = { player = true }
-		rule.events = { WEAPON_ENCHANT_CHANGED = true, WEAPON_SLOT_CHANGED = true }
+		rule.events = {}
+		for _, event in ipairs(addon.WEAPON_ENCHANT_EVENTS) do
+			rule.events[event] = true
+		end
 		for _, enchantId in ipairs(enchants) do
 			local key = BuildKey('item', itemId, 'WeaponEnchant', enchantId)
 			descriptions[key] = gsub(L['Show the duration of @NAME'], "@NAME", name or ("item:" .. itemId))

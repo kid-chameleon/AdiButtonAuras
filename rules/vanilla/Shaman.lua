@@ -27,39 +27,7 @@ if not addon.isFlavor('vanilla') then return end
 AdiButtonAuras:RegisterRules(function()
 	Debug('Rules', 'Adding vanilla shaman rules')
 
-	-- ShowTempWeaponEnchant listens for WEAPON_ENCHANT_CHANGED, which does
-	-- not exist on the vanilla client; use UNIT_INVENTORY_CHANGED instead.
 	-- Every imbue rank has its own enchant id, hence one rule per rank.
-	local function ShowWeaponImbue(spellId, enchantId)
-		return Configure {
-			BuildKey('WeaponEnchant', enchantId, 'good'),
-			L['Show the duration of @NAME'],
-			spellId,
-			'player',
-			'UNIT_INVENTORY_CHANGED',
-			function(_, model)
-				local hasMainHandEnchant, mainHandExpiration, mainHandCharges, mainHandEnchantId,
-					hasOffHandEnchant, offHandExpiration, offHandCharges, offHandEnchantId = GetWeaponEnchantInfo()
-
-				if hasMainHandEnchant and mainHandEnchantId == enchantId then
-					model.expiration = GetTime() + mainHandExpiration / 1000
-					model.count = mainHandCharges or 0
-					model.highlight = 'good'
-
-					return true
-				end
-
-				if hasOffHandEnchant and offHandEnchantId == enchantId then
-					model.expiration = GetTime() + offHandExpiration / 1000
-					model.count = offHandCharges or 0
-					model.highlight = 'good'
-
-					return true
-				end
-			end,
-		}
-	end
-
 	local imbues = { -- { rank spell, enchant id }
 		{  8024,    5 }, -- Begin Flametongue Weapon
 		{  8027,    4 },
@@ -114,7 +82,7 @@ AdiButtonAuras:RegisterRules(function()
 	}
 
 	for _, imbue in ipairs(imbues) do
-		tinsert(rules, ShowWeaponImbue(imbue[1], imbue[2]))
+		tinsert(rules, ShowTempWeaponEnchant { imbue[1], imbue[2] })
 	end
 
 	return rules

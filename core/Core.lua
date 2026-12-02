@@ -379,6 +379,22 @@ local function RegisterArkInventory()
 	-- documented extension points, see ArkInventoryAPI.lua
 	hooksecurefunc(API, 'ItemFrameLoaded', OnItemFrame)
 	hooksecurefunc(API, 'ItemFrameUpdated', OnItemFrame)
+
+	-- ArkInventory walks every descendant of its windows to reset frame levels and fonts.
+	-- On secret clients that reaches the engine's aura buttons inside our containers,
+	-- which are forbidden objects: any method call on them throws. Skip those subtrees.
+	local ark = _G.ArkInventory
+	for _, key in ipairs({ 'FrameLevelReset', 'MediaFrameFontSet', 'MediaObjectFontSet' }) do
+		local original = ark[key]
+		if type(original) == 'function' then
+			ark[key] = function(frame, ...)
+				if type(frame) == 'table' and frame.IsForbidden and frame:IsForbidden() then
+					return
+				end
+				return original(frame, ...)
+			end
+		end
+	end
 end
 
 -- AutoBar keeps each button's current action in secure attributes: "type" plus "itemId"

@@ -44,7 +44,6 @@ local pcall = _G.pcall
 local print = _G.print
 local select = _G.select
 local setmetatable = _G.setmetatable
-local strmatch = _G.strmatch
 local tinsert = _G.tinsert
 local tonumber = _G.tonumber
 local tostring = _G.tostring
@@ -298,7 +297,7 @@ function api:RegisterLAB(libName)
 end
 
 ------------------------------------------------------------------------------
--- Buttons without an action slot: Blizzard's bags, ArkInventory, AutoBar
+-- Buttons without an action slot: Blizzard's bags, AutoBar
 ------------------------------------------------------------------------------
 
 local GetContainerItemID = _G.C_Container.GetContainerItemID
@@ -354,46 +353,6 @@ local function RegisterBlizzardBags()
 				end
 			end
 		end)
-	end
-end
-
-local function ArkInventoryItemId(button)
-	local API = _G.ArkInventory.API
-	local data = button.ARK_Data
-	if not data or API.LocationIsOffline(data.loc_id) then return end
-	-- the item table lookup walks ArkInventory's storage, which can be mid-rebuild
-	local ok, item = pcall(API.ItemFrameItemTableGet, button)
-	local link = ok and item and item.h
-	return AsItem(link and tonumber(strmatch(link, "item:(%d+)")))
-end
-
-local function RegisterArkInventory()
-	local API = _G.ArkInventory and _G.ArkInventory.API
-	if not (API and API.ItemFrameLoaded and API.ItemFrameUpdated and API.ItemFrameItemTableGet
-		and API.LocationIsOffline) then
-		return
-	end
-	local function OnItemFrame(frame)
-		return RegisterCustomButton(frame, ArkInventoryItemId, true)
-	end
-	-- documented extension points, see ArkInventoryAPI.lua
-	hooksecurefunc(API, 'ItemFrameLoaded', OnItemFrame)
-	hooksecurefunc(API, 'ItemFrameUpdated', OnItemFrame)
-
-	-- ArkInventory walks every descendant of its windows to reset frame levels and fonts.
-	-- On secret clients that reaches the engine's aura buttons inside our containers,
-	-- which are forbidden objects: any method call on them throws. Skip those subtrees.
-	local ark = _G.ArkInventory
-	for _, key in ipairs({ 'FrameLevelReset', 'MediaFrameFontSet', 'MediaObjectFontSet' }) do
-		local original = ark[key]
-		if type(original) == 'function' then
-			ark[key] = function(frame, ...)
-				if type(frame) == 'table' and frame.IsForbidden and frame:IsForbidden() then
-					return
-				end
-				return original(frame, ...)
-			end
-		end
 	end
 end
 
@@ -470,9 +429,6 @@ function addon:ADDON_LOADED(event, name)
 	end
 
 	RegisterBlizzardBags()
-	if IsAddOnLoaded('ArkInventory') then
-		RegisterArkInventory()
-	end
 	if IsAddOnLoaded('AutoBar') or IsAddOnLoaded('AutoBarClassic') then
 		RegisterAutoBar()
 	end

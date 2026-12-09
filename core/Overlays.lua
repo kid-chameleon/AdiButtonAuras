@@ -783,7 +783,7 @@ function petActionButtonPrototype:GetActionCooldown()
 end
 
 ------------------------------------------------------------------------------
--- Buttons without an action slot: bag items (Blizzard, ArkInventory), AutoBar
+-- Buttons without an action slot: Blizzard bag items, AutoBar
 ------------------------------------------------------------------------------
 
 local GetItemCooldown = _G.C_Container.GetItemCooldown

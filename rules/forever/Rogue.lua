@@ -60,6 +60,26 @@ AdiButtonAuras:RegisterRules(function()
 			L['Flash when @NAME is usable after you parry.'],
 		},
 
+		-- REVIEW: Ghostly Strike's second buff lets the next Ambush or Garrote skip Stealth
+		PassiveModifier {
+			14278, -- Ghostly Strike
+			{
+				8676, -- Begin Ambush
+				8724,
+				8725,
+				11267,
+				11268,
+				11269, -- End Ambush
+				703, -- Begin Garrote
+				8631,
+				8632,
+				8633,
+				11289,
+				11290, -- End Garrote
+			},
+			1329326, -- Ghostly Strike (no Stealth needed)
+		},
+
 		ShowPower {
 			{
 				408, -- Begin Kidney Shot
@@ -86,7 +106,10 @@ AdiButtonAuras:RegisterRules(function()
 				8650,
 				11197,
 				11198, -- End Expose Armor
-				1310703, -- Venom
+				1316709, -- Begin Death Mark
+				1325756,
+				1325757,
+				1325758, -- End Death Mark
 			},
 			'ComboPoints',
 		},

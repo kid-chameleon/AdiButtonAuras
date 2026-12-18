@@ -44,6 +44,7 @@ local lists = {
 		414644, 1235826, 1235827, 1328616, 1328617, -- Lacerate
 		324, 325, 905, 945, 8134, 10431, 10432, -- Lightning Shield
 		401877, 1240848, 1240849, -- Prayer of Mending
+		1329555, -- Reckless Swings
 		20230, -- Retaliation
 		24583, 24586, 24587, 24640, -- Scorpid Poison
 		18137, 19308, 19309, 19310, 19311, 19312, -- Shadowguard
